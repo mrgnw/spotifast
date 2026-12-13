@@ -34,10 +34,17 @@ badge in the player bar shows what Soloist reports for the playing song.
    and downloads Spotify's build for this computer, showing its progress. No
    administrator account is needed.
 4. Open the Spotify desktop app on the same network, signed into the same
-   account, and play a song. Choose the exact **Spotifast Soloist (…)** name
+   account, and play a song. Choose the exact **Soloist** name
    shown in setup from Spotify's list of devices. Spotifast checks that this
    player appears in your signed-in account's device list before controlling
    it. Choose **Start listening** once setup confirms the account.
+
+To tell computers apart, Soloist uses the short hostname when **Device name**
+is blank or set to **Spotifast**. To choose a different name, go to
+**Settings → Application → Device name**, enter a name such as **MacBook Air**,
+and choose **Apply and restart playback**. This also names the built-in player.
+Soloist adds its own label and a stable eight-character identifier so two
+installations with the same name can still pair separately.
 
 If the device does not appear, **Soloist isn't in the list** in setup opens the
 same advice as this section, and it opens by itself after a while. Try the

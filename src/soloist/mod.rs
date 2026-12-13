@@ -273,6 +273,26 @@ fn stored_or_session_key(
     }
 }
 
+fn connect_name(configured: &str, hostname: Option<&str>, suffix: &str) -> String {
+    let host = hostname
+        .unwrap_or_default()
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim();
+    let label = match configured.trim() {
+        "" | "Spotifast" => host,
+        custom => custom,
+    };
+    let label = if label.is_empty() || label.starts_with('-') || label.chars().any(char::is_control)
+    {
+        "Spotifast"
+    } else {
+        label[..label.floor_char_boundary(40)].trim_end()
+    };
+    format!("{label} Soloist ({suffix})")
+}
+
 async fn run(args: Config, client: Client, mut stopped: watch::Receiver<bool>) -> Result<()> {
     let Config {
         dirs,
@@ -351,7 +371,11 @@ async fn run(args: Config, client: Client, mut stopped: watch::Receiver<bool>) -
             "{:x}",
             Sha256::digest(format!("{instance}:{}", data.to_string_lossy()).as_bytes())
         );
-        let name = format!("Spotifast Soloist ({})", &suffix[..8]);
+        let name = connect_name(
+            &audio_config.device_name,
+            sysinfo::System::host_name().as_deref(),
+            &suffix[..8],
+        );
         // A build that kept crashing here is never started again. The
         // previous build stands in if the newer ones are bad.
         let trial = install::trial(&root).await;
@@ -1199,6 +1223,39 @@ fn exited(system: &mut sysinfo::System, pid: sysinfo::Pid) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn soloist_name_prefers_the_connect_setting_and_keeps_installations_distinct() {
+        let name = |suffix| connect_name("  MacBook Air  ", Some("desk.local"), suffix);
+        assert_eq!(name("1234abcd"), "MacBook Air Soloist (1234abcd)");
+        assert_ne!(name("1234abcd"), name("abcd1234"));
+    }
+
+    #[test]
+    fn default_soloist_name_uses_only_the_short_hostname() {
+        for setting in ["Spotifast", "  "] {
+            assert_eq!(
+                connect_name(setting, Some("mini.local"), "deadbeef"),
+                "mini Soloist (deadbeef)"
+            );
+        }
+        assert_eq!(
+            connect_name("Spotifast", None, "deadbeef"),
+            "Spotifast Soloist (deadbeef)"
+        );
+    }
+
+    #[test]
+    fn soloist_name_keeps_the_suffix_after_long_unicode_labels() {
+        let name = connect_name(&"音".repeat(20), None, "01234567");
+        assert_eq!(name, format!("{} Soloist (01234567)", "音".repeat(13)));
+        for bad in ["-x", "a\0b", "a\nb"] {
+            assert_eq!(
+                connect_name(bad, None, "deadbeef"),
+                "Spotifast Soloist (deadbeef)"
+            );
+        }
+    }
 
     fn key(account: &str, value: &str) -> Key {
         Key {
