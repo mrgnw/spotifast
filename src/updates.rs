@@ -32,6 +32,15 @@ use std::sync::Mutex;
 /// The version this build is.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub const SELF_UPDATE: bool = false;
+
+fn fork_notice() -> Option<Notice> {
+    (!SELF_UPDATE).then(|| Notice {
+        reason: "This is a custom build. Installing the official release would replace it. Update from the fork to keep your changes.".into(),
+        route: None,
+    })
+}
+
 /// Where the release files are.
 const DOWNLOADS: &str = "https://github.com/crmne/spotifast/releases/download";
 
@@ -108,6 +117,9 @@ pub fn offer(release: &str, automatic: bool, newest_run: Option<&str>) -> Offer 
 /// helper took it and this process must quit now; it relaunches Spotifast
 /// with `arguments` once the new version is in place.
 pub fn install_kept(automatic: bool, newest_run: Option<&str>, arguments: Vec<String>) -> bool {
+    if !SELF_UPDATE {
+        return false;
+    }
     let updater = Updater::new(CONFIG, NoNetwork);
     let prepared = match updater.kept() {
         Ok(Some(prepared)) => prepared,
@@ -224,6 +236,9 @@ impl Route {
 /// is the check's failure.
 pub fn support(updater: &Updater, release: &Release) -> anyhow::Result<Support> {
     let verified = updater.verify(release)?;
+    if let Some(notice) = fork_notice() {
+        return Ok(Err(notice));
+    }
     Ok(updater
         .installable(&verified)
         .map_err(|reason| notice(updater, &reason, &release.version)))
@@ -457,6 +472,14 @@ mod tests {
             "the same policy must resolve the system proxy again"
         );
         cached_updater(&cache, &proxy, || panic!("replacement was not cached")).unwrap();
+    }
+
+    #[test]
+    fn fork_announces_upstream_releases_without_offering_replacement() {
+        let notice = fork_notice().expect("the fork must not install official builds");
+        assert!(notice.route.is_none());
+        assert!(notice.reason.contains("fork"));
+        assert!(!install_kept(true, None, Vec::new()));
     }
 
     #[test]

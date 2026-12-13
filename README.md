@@ -56,6 +56,9 @@ The Mac route keeps Soloist at full volume after redirecting its output,
 then applies Spotifast’s volume after the visualizers, including mute. Phone
 volume changes adjust that output level; Spotify’s indicator returns to 100%.
 Windows visuals keep their level as Soloist’s volume falls and stop only when it is muted.
+This custom build can check for official releases. It never installs them
+over the fork, even when an earlier build already downloaded an update.
+
 In Spotify Connect, Soloist uses the computer’s name by default. Give it a
 custom name under **Settings → Application → Device name**.
 When enabled, Soloist appears as **This computer**; settings show the controls

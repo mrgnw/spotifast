@@ -2475,6 +2475,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             });
             filtered_row(ui, &palette, &needle, &updates, &update_rows[1], |ui| {
+                if !crate::updates::SELF_UPDATE {
+                    ui.add_enabled_ui(false, |ui| {
+                        let mut automatic = false;
+                        let _ = widgets::switch(
+                            ui,
+                            &palette,
+                            &update_automatically_label,
+                            &mut automatic,
+                        );
+                    })
+                    .response
+                    .on_disabled_hover_text("Automatic installation is off for this custom build.");
+                    return;
+                }
                 if widgets::switch(
                     ui,
                     &palette,
