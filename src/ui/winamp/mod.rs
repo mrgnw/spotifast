@@ -912,7 +912,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, unit: f32) {
 
 /// Sizes a menu to the skin, so it fits inside the window at any scale;
 /// returns the font size it settled on.
-/// A menu for the mini player: the skin's playlist colours on a square
+/// A menu for the mini player: the skin's playlist colours on a compact
 /// frame, type that follows the scale, and never taller than the window.
 /// A long list, such as the presets or the playlists, scrolls inside
 /// instead of running off the screen and being cut where the window
@@ -931,24 +931,35 @@ pub(super) fn menu<R>(
     let background = rgb(skin.playlist.normal_background);
     let selected = rgb(skin.playlist.selected_background);
     let font = menu_font(unit);
-    let margin = unit.max(1.0).round();
+    let custom = skin
+        .wmp
+        .as_ref()
+        .is_some_and(|wmp| wmp.files.contains_key("pledit.txt"));
+    let margin = if custom { 2.0 } else { unit.max(1.0).round() };
+    let padding = if custom { 0.0 } else { 1.0 };
+    let radius = egui::CornerRadius::same(if custom { 7 } else { 0 });
     let style = move |style: &mut egui::Style| {
         for text_style in [egui::TextStyle::Body, egui::TextStyle::Button] {
             style
                 .text_styles
                 .insert(text_style, egui::FontId::proportional(font));
         }
-        style.spacing.item_spacing = vec2(4.0, 1.0);
-        style.spacing.button_padding = vec2(6.0, 1.0);
+        style.spacing.item_spacing = vec2(4.0, padding);
+        style.spacing.button_padding = vec2(6.0, padding);
         // A row is its text and padding, not egui's 18 points.
-        style.spacing.interact_size = vec2(font * 2.0, font + 2.0);
+        style.spacing.interact_size = vec2(font * 2.0, font + 2.0 * padding);
         style.spacing.menu_margin = egui::Margin::same(margin as i8);
+        if custom {
+            style.spacing.icon_width = font;
+            style.spacing.icon_width_inner = font * 0.7;
+        }
         let visuals = &mut style.visuals;
         visuals.window_fill = background;
         visuals.panel_fill = background;
-        visuals.window_stroke = egui::Stroke::new(1.0, text.gamma_multiply(0.5));
-        visuals.window_corner_radius = egui::CornerRadius::ZERO;
-        visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+        visuals.window_stroke =
+            egui::Stroke::new(1.0, text.gamma_multiply(if custom { 0.14 } else { 0.5 }));
+        visuals.window_corner_radius = radius;
+        visuals.menu_corner_radius = radius;
         visuals.window_shadow = egui::Shadow::NONE;
         visuals.popup_shadow = egui::Shadow::NONE;
         visuals.override_text_color = None;
@@ -967,15 +978,23 @@ pub(super) fn menu<R>(
             state.bg_fill = selected;
             state.bg_stroke = egui::Stroke::NONE;
             state.expansion = 0.0;
-            state.corner_radius = egui::CornerRadius::ZERO;
+            state.corner_radius = egui::CornerRadius::same(if custom { 4 } else { 0 });
+        }
+        if custom {
+            widgets.inactive.corner_radius = egui::CornerRadius::same(4);
         }
     };
     popup.style(style).show(|ui| {
+        let limit = menu_limit(ui);
+        let mut scroll = egui::ScrollArea::vertical().max_height(limit);
+        if custom {
+            scroll = scroll.min_scrolled_height(limit);
+        }
         crate::autoscroll::show(
             ui,
             // egui's own salt for a scroll area that names none.
             "scroll_area",
-            egui::ScrollArea::vertical().max_height(menu_limit(ui)),
+            scroll,
             egui::Vec2b::new(false, true),
             contents,
         )
@@ -1733,6 +1752,42 @@ pub(crate) fn skin_effect_moving(app: &mut App) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_player_menu_paints_an_opaque_surface_and_the_skins_highlight() {
+        let archive = crate::skin::zip::write(&[
+            ("main.wms", br#"<VIEW width="368" height="82"/>"#, false),
+            (
+                "pledit.txt",
+                b"[Text]\nNormal=#19191B\nNormalBG=#FFFFFF\nCurrent=#6530D7\nSelectedBG=#F2EFFA\n",
+                false,
+            ),
+        ]);
+        let skin = Skin::from_archive("light", &archive).unwrap();
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let popup = egui::Popup::menu(&ui.button("Options")).open(true);
+            menu(popup, &skin, 2.0, |ui| {
+                let visuals = ui.visuals();
+                assert_eq!(visuals.window_fill(), egui::Color32::WHITE);
+                assert_eq!(
+                    visuals.widgets.inactive.fg_stroke.color,
+                    egui::Color32::from_rgb(25, 25, 27)
+                );
+                assert_eq!(
+                    visuals.widgets.hovered.bg_fill,
+                    egui::Color32::from_rgb(242, 239, 250)
+                );
+                assert_eq!(visuals.selection.bg_fill, visuals.widgets.hovered.bg_fill);
+                assert_eq!(
+                    visuals.selection.stroke.color,
+                    egui::Color32::from_rgb(101, 48, 215)
+                );
+                assert_ne!(visuals.menu_corner_radius, egui::CornerRadius::ZERO);
+            })
+            .unwrap();
+        });
+    }
 
     /// Two displays meeting at x = 0: one without scaling on the left, a
     /// Retina one on the right. A window takes the scale of the display that

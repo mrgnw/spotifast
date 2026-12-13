@@ -73,6 +73,12 @@ with a Winamp skin, and pick it in Settings. The Internet Archive's
 [Windows Media Player Skins Collection](https://archive.org/details/windowsmediaplayerskinscollection)
 has over 170 of them.
 
+To style the mini player's context menu, include a UTF-8 `pledit.txt` file in
+the `.wmz` archive. In its `[Text]` section, set `Normal` and `NormalBG` for
+the text and background, and `Current` and `SelectedBG` for highlighted rows.
+Use six-digit colours such as `Current=#B399FF`. Skins without this file keep
+the classic menu.
+
 Spotifast comes with two of its own, listed first under Windows Media Player
 in Settings. **Spotifast Tall** is small enough to keep at the side of your screen: a white
 ceramic ribbon round a smoked-glass core. It opens with a thread of green light

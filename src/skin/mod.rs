@@ -239,7 +239,10 @@ impl Skin {
         Ok(Self {
             name,
             sheets: HashMap::new(),
-            playlist: PlaylistStyle::default(),
+            playlist: files
+                .get("pledit.txt")
+                .map(|bytes| PlaylistStyle::parse(&decode_definition(bytes)))
+                .unwrap_or_default(),
             vis_colors,
             regions: Regions::default(),
             wmp: Some(Arc::new(wmp)),
@@ -389,7 +392,7 @@ fn wanted_by_media_player(file_name: &str) -> bool {
             extension,
             "wms" | "js" | "bmp" | "png" | "gif" | "jpg" | "jpeg"
         )
-    }) || file_name == "viscolor.txt"
+    }) || matches!(file_name, "viscolor.txt" | "pledit.txt")
 }
 
 /// A definition as text: UTF-8, or UTF-16 with a byte order mark, which
@@ -747,6 +750,25 @@ mod tests {
     fn a_file_that_is_not_there_is_an_io_error() {
         let missing = Path::new("/nonexistent/skin.wsz");
         assert!(matches!(Skin::load(missing), Err(SkinError::Io(_))));
+    }
+
+    #[test]
+    fn media_player_menus_use_the_skin_palette_when_supplied() {
+        let view = br#"<VIEW width="368" height="82"/>"#;
+        let palette = b"\xef\xbb\xbf[Text]\nNormal=#F8F8F8\nCurrent=#B399FF\nNormalBG=#1C1C1F\nSelectedBG=#30234F\n";
+        let archive = zip::write(&[
+            ("main.wms", view, false),
+            ("nested/PlEdit.txt", palette, true),
+        ]);
+        let skin = Skin::from_archive("custom", &archive).unwrap();
+        assert_eq!(skin.playlist.normal, [248, 248, 248]);
+        assert_eq!(skin.playlist.current, [179, 153, 255]);
+        assert_eq!(skin.playlist.normal_background, [28, 28, 31]);
+        assert_eq!(skin.playlist.selected_background, [48, 35, 79]);
+
+        let archive = zip::write(&[("main.wms", view, false)]);
+        let classic = Skin::from_archive("classic", &archive).unwrap();
+        assert_eq!(classic.playlist, PlaylistStyle::default());
     }
 
     #[test]
