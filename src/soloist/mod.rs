@@ -273,22 +273,64 @@ fn stored_or_session_key(
     }
 }
 
-fn connect_name(configured: &str, hostname: Option<&str>, suffix: &str) -> String {
-    let host = hostname
-        .unwrap_or_default()
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim();
-    let label = match configured.trim() {
-        "" | "Spotifast" => host,
-        custom => custom,
-    };
-    let label = if label.is_empty() || label.starts_with('-') || label.chars().any(char::is_control)
-    {
-        "Spotifast"
-    } else {
+fn valid_label(value: &str) -> bool {
+    !value.is_empty() && !value.starts_with('-') && !value.chars().any(char::is_control)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+async fn friendly_name() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    let (program, args) = ("/usr/sbin/scutil", &["--get", "ComputerName"][..]);
+    #[cfg(target_os = "linux")]
+    let (program, args) = ("/usr/bin/hostnamectl", &["--pretty"][..]);
+
+    let mut command = tokio::process::Command::new(program);
+    command.args(args).kill_on_drop(true);
+    let output = tokio::time::timeout(Duration::from_millis(500), command.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn system_label<'a>(friendly: Option<&'a str>, hostname: Option<&'a str>) -> &'a str {
+    friendly
+        .map(str::trim)
+        .filter(|name| valid_label(name))
+        .or_else(|| {
+            hostname?
+                .split('.')
+                .next()
+                .map(str::trim)
+                .filter(|name| valid_label(name))
+        })
+        .unwrap_or("Spotifast")
+}
+
+async fn connect_name(configured: &str, suffix: &str) -> String {
+    let configured = configured.trim();
+    if !matches!(configured, "" | "Spotifast") {
+        return soloist_name(configured, suffix);
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let friendly = friendly_name().await;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let friendly: Option<String> = None;
+    let hostname = sysinfo::System::host_name();
+    soloist_name(
+        system_label(friendly.as_deref(), hostname.as_deref()),
+        suffix,
+    )
+}
+
+fn soloist_name(label: &str, suffix: &str) -> String {
+    let label = if valid_label(label) {
         label[..label.floor_char_boundary(40)].trim_end()
+    } else {
+        "Spotifast"
     };
     format!("{label} Soloist ({suffix})")
 }
@@ -371,11 +413,7 @@ async fn run(args: Config, client: Client, mut stopped: watch::Receiver<bool>) -
             "{:x}",
             Sha256::digest(format!("{instance}:{}", data.to_string_lossy()).as_bytes())
         );
-        let name = connect_name(
-            &audio_config.device_name,
-            sysinfo::System::host_name().as_deref(),
-            &suffix[..8],
-        );
+        let name = connect_name(&audio_config.device_name, &suffix[..8]).await;
         // A build that kept crashing here is never started again. The
         // previous build stands in if the newer ones are bad.
         let trial = install::trial(&root).await;
@@ -1224,34 +1262,42 @@ fn exited(system: &mut sysinfo::System, pid: sysinfo::Pid) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn soloist_name_prefers_the_connect_setting_and_keeps_installations_distinct() {
-        let name = |suffix| connect_name("  MacBook Air  ", Some("desk.local"), suffix);
-        assert_eq!(name("1234abcd"), "MacBook Air Soloist (1234abcd)");
-        assert_ne!(name("1234abcd"), name("abcd1234"));
+    #[tokio::test]
+    async fn soloist_name_prefers_the_connect_setting_and_keeps_installations_distinct() {
+        let name = |suffix| connect_name("  MacBook Air  ", suffix);
+        assert_eq!(name("1234abcd").await, "MacBook Air Soloist (1234abcd)");
+        assert_ne!(name("1234abcd").await, name("abcd1234").await);
+    }
+
+    #[tokio::test]
+    async fn soloist_blank_and_default_settings_use_the_same_system_name() {
+        let default = connect_name("Spotifast", "1234abcd").await;
+        assert_eq!(connect_name("  ", "1234abcd").await, default);
+        assert!(default.ends_with(" Soloist (1234abcd)"));
     }
 
     #[test]
-    fn default_soloist_name_uses_only_the_short_hostname() {
-        for setting in ["Spotifast", "  "] {
-            assert_eq!(
-                connect_name(setting, Some("mini.local"), "deadbeef"),
-                "mini Soloist (deadbeef)"
-            );
-        }
+    fn soloist_keeps_the_friendly_name_but_skips_the_dns_domain() {
+        let dns = Some("mini.example.org");
         assert_eq!(
-            connect_name("Spotifast", None, "deadbeef"),
-            "Spotifast Soloist (deadbeef)"
+            system_label(Some("  J. Smith’s Mac\n"), dns),
+            "J. Smith’s Mac"
         );
+        assert_eq!(system_label(Some("Living Room"), None), "Living Room");
+        assert_eq!(system_label(None, Some("DESKTOP-123")), "DESKTOP-123");
+        for absent in [None, Some("  "), Some("bad\nname"), Some("-bad")] {
+            assert_eq!(system_label(absent, dns), "mini");
+            assert_eq!(system_label(absent, None), "Spotifast");
+        }
     }
 
     #[test]
     fn soloist_name_keeps_the_suffix_after_long_unicode_labels() {
-        let name = connect_name(&"音".repeat(20), None, "01234567");
+        let name = soloist_name(&"音".repeat(20), "01234567");
         assert_eq!(name, format!("{} Soloist (01234567)", "音".repeat(13)));
         for bad in ["-x", "a\0b", "a\nb"] {
             assert_eq!(
-                connect_name(bad, None, "deadbeef"),
+                soloist_name(bad, "deadbeef"),
                 "Spotifast Soloist (deadbeef)"
             );
         }
