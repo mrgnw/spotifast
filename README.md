@@ -135,6 +135,9 @@ window sizes, controls, and the return to the main player.
 
 ## Music in motion
 
+A small dot pulses at the playback position while music plays. Pausing or
+turning on reduced motion restores the plain seek bar.
+
 MilkDrop reacts to music playing on this computer, with more than 10,000
 presets downloaded on first use. Open it from the visualiser button,
 Settings, or the mini player's **V** menu.
