@@ -852,7 +852,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .when(!cfg!(target_os = "macos")),
         RowText::new(start_with_computer.clone(), start_detail).when(start_available),
     ];
-    for index in [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 12] {
+    for index in [0, 2, 3, 4, 5, 7, 8, 10, 12] {
         playback_rows[index].available &= built_in;
     }
     if section_matches(&needle, &playback, &playback_rows) {
@@ -1178,15 +1178,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
             ui.add_space(4.0);
-            if built_in
-                && (playback_dirty
-                    || playback_rows[9].matches(&needle, &playback)
-                    || playback_rows[10].matches(&needle, &playback))
-            {
+            if playback_dirty || playback_rows[10].matches(&needle, &playback) {
                 ui.horizontal(|ui| {
                     if playback_dirty {
                         if theme::pill_button(ui, &palette, &apply_playback, true).clicked() {
                             app.actions.push(Action::RestartEngine);
+                            if !built_in && app.soloist_status.name().is_some() {
+                                app.soloist_prefs_changed = Some(std::time::Instant::now());
+                            }
                             playback_dirty = false;
                         }
                         theme::subtle(ui, &palette, &apply_playback_note);
