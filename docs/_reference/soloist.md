@@ -42,7 +42,9 @@ badge in the player bar shows what Soloist reports for the playing song.
 To tell computers apart, Soloist uses the short hostname when **Device name**
 is blank or set to **Spotifast**. To choose a different name, go to
 **Settings → Application → Device name**, enter a name such as **MacBook Air**,
-and choose **Apply and restart playback**. This also names the built-in player.
+and choose **Apply and restart playback**. If Soloist is starting or downloading,
+Spotifast saves the name and restarts Soloist once it reaches pairing or is ready.
+The same setting names the built-in player.
 Soloist adds its own label and a stable eight-character identifier so two
 installations with the same name can still pair separately.
 

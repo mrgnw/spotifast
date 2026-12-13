@@ -3564,9 +3564,18 @@ impl App {
             ctx.request_repaint_after(due - now);
             return;
         }
+        use crate::soloist::Status;
+        if self.settings.soloist_enabled
+            && matches!(
+                self.soloist_status,
+                Status::Starting | Status::Downloading { .. }
+            )
+        {
+            return;
+        }
         self.soloist_prefs_changed = None;
         self.save_settings();
-        if self.settings.soloist_enabled {
+        if self.settings.soloist_enabled && self.soloist_status.name().is_some() {
             // New preferences are no request to play here: Soloist takes
             // playback back only if it had it, never from another device.
             let selected = self.targets_own_soloist();
@@ -3681,6 +3690,7 @@ impl App {
             AuthStatus::WaitingForBrowser { url } => self.sign_in_url = Some(url.clone()),
             AuthStatus::SignedOut => {
                 self.soloist_key.clear();
+                self.soloist_prefs_changed = None;
                 self.soloist_device_id = None;
                 self.soloist_status = crate::soloist::Status::Off;
                 self.soloist_audio = false;
@@ -14457,6 +14467,7 @@ impl App {
                 self.clear_play_pending();
                 self.supersede_play_search();
                 self.settings.soloist_enabled = enabled;
+                self.soloist_prefs_changed = None;
                 self.soloist_audio = false;
                 // The old process's formats must not outlive it.
                 self.soloist_streams.clear();
@@ -14493,6 +14504,12 @@ impl App {
                     prefs: self.soloist_prefs(),
                 });
                 self.apply(Action::SetSoloist(true), ctx);
+            }
+            Action::ApplyPlaybackSettings => {
+                self.apply(Action::RestartEngine, ctx);
+                if self.settings.soloist_enabled {
+                    self.soloist_prefs_changed = Some(Instant::now());
+                }
             }
             Action::RestartEngine => {
                 self.save_settings();
@@ -25798,6 +25815,73 @@ mod tests {
             assert_eq!(app.selected_device.is_some(), id == "speaker");
             assert_eq!(app.remote_poll_seq, seq + u64::from(id == "soloist"));
         }
+    }
+
+    #[test]
+    fn soloist_rename_waits_for_startup_then_restarts_once() {
+        use crate::soloist::{Status, Update};
+        let (ctx, mut app) = listening_on_soloist("soloist-startup-rename");
+        for (initial, launched) in [
+            (
+                Status::Starting,
+                Status::Ready {
+                    name: "old".into(),
+                    version: "test".into(),
+                    expires: u64::MAX,
+                },
+            ),
+            (
+                Status::Downloading {
+                    received: 1,
+                    total: 2,
+                },
+                Status::Pairing {
+                    name: "old".into(),
+                    version: "test".into(),
+                },
+            ),
+        ] {
+            app.on_soloist(Update::Status(initial.clone()));
+            app.settings.device_name = "Mac mini".into();
+            app.apply(Action::ApplyPlaybackSettings, &ctx);
+            app.soloist_prefs_changed =
+                Some(app.soloist_prefs_changed.unwrap() - SOLOIST_PREFS_SETTLE);
+            app.apply_soloist_prefs_when_due(&ctx);
+            assert_eq!(app.soloist_status, initial);
+            assert!(app.soloist_prefs_changed.is_some());
+            app.on_soloist(Update::Status(launched.clone()));
+            app.apply_soloist_prefs_when_due(&ctx);
+            assert_eq!(app.soloist_status, Status::Starting);
+            assert!(app.soloist_prefs_changed.is_none());
+            assert!(app.backend.take_transfer_requests().is_empty());
+            app.on_soloist(Update::Status(launched.clone()));
+            app.apply_soloist_prefs_when_due(&ctx);
+            assert_eq!(app.soloist_status, launched);
+        }
+        app.backend.shutdown();
+    }
+
+    #[test]
+    fn soloist_rename_does_not_restart_a_failed_or_disabled_player() {
+        use crate::soloist::{Failure, Status, Update};
+        let (ctx, mut app) = listening_on_soloist("soloist-rename-stopped");
+        for status in [
+            Status::NeedsKey,
+            Status::Failed(Failure::InvalidKey),
+            Status::Off,
+        ] {
+            app.on_soloist(Update::Status(Status::Starting));
+            app.apply(Action::ApplyPlaybackSettings, &ctx);
+            app.soloist_prefs_changed = Some(Instant::now() - SOLOIST_PREFS_SETTLE);
+            app.on_soloist(Update::Status(status.clone()));
+            app.apply_soloist_prefs_when_due(&ctx);
+            assert_eq!(app.soloist_status, status);
+            assert!(app.soloist_prefs_changed.is_none());
+        }
+        app.apply(Action::SetSoloist(false), &ctx);
+        app.apply(Action::ApplyPlaybackSettings, &ctx);
+        assert!(app.soloist_prefs_changed.is_none());
+        app.backend.shutdown();
     }
 
     /// A new Soloist preference restarts it, and the restart must not pull

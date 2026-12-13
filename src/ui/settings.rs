@@ -1178,10 +1178,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     if playback_dirty {
                         if theme::pill_button(ui, &palette, &apply_playback, true).clicked() {
-                            app.actions.push(Action::RestartEngine);
-                            if !built_in && app.soloist_status.name().is_some() {
-                                app.soloist_prefs_changed = Some(std::time::Instant::now());
-                            }
+                            app.actions.push(Action::ApplyPlaybackSettings);
                             playback_dirty = false;
                         }
                         theme::subtle(ui, &palette, &apply_playback_note);

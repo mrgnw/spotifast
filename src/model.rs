@@ -1433,6 +1433,7 @@ pub enum Action {
     LeaveSoloistSetup,
     FinishSoloistSetup,
     UseBuiltInPlayer,
+    ApplyPlaybackSettings,
     RestartEngine,
     /// Rebuild the HTTP client with the proxy in settings. Local playback
     /// restarts only when its HTTP proxy changed.
