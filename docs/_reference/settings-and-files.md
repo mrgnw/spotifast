@@ -384,7 +384,7 @@ main fields are:
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `device_name` | `Spotifast` | Spotify Connect name. [Soloist](/soloist/) uses the short hostname for the default or an empty name and appends a unique suffix. |
+| `device_name` | `Spotifast` | Spotify Connect name. [Soloist](/soloist/) uses the computer’s name for the default or an empty name and appends a unique suffix. |
 | `bitrate` | `320` | 96, 160, or 320 kbps |
 | `normalisation` | `false` | Volume normalisation |
 | `autoplay` | `true` | Keep playing similar music at the end |

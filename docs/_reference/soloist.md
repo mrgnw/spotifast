@@ -39,8 +39,10 @@ player bar shows what Soloist reports under the playing song's artist.
    player appears in your signed-in account's device list before controlling
    it. Choose **Start listening** once setup confirms the account.
 
-To tell computers apart, Soloist uses the short hostname when **Device name**
-is blank or set to **Spotifast**. To choose a different name, go to
+With **Device name** blank or set to **Spotifast**, Soloist uses the Mac's
+Computer Name, the Linux pretty hostname, or the Windows PC name. If that name
+is unavailable, it uses the short hostname, then **Spotifast**. Other Spotify
+Connect clients can see this name. To choose a different name, go to
 **Settings → Application → Device name**, enter a name such as **MacBook Air**,
 and choose **Apply and restart playback**. If Soloist is starting or downloading,
 Spotifast saves the name and restarts Soloist once it reaches pairing or is ready.
