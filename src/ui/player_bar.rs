@@ -725,14 +725,6 @@ fn transport_id(ui: &mut egui::Ui, name: &'static str) -> egui::Id {
     ui.scope_id().with(("transport", name))
 }
 
-fn seek_pulse(playing: bool, loading: bool, position_ms: u32, duration_ms: u32) -> Option<f32> {
-    if !playing || loading || position_ms >= duration_ms {
-        return None;
-    }
-    let phase = (position_ms % 3000) as f32 / 3000.0;
-    Some(0.5 - 0.5 * (std::f32::consts::TAU * phase).cos())
-}
-
 fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region: Rect) {
     let palette = app.palette;
     // Everything here is placed with explicit rects: egui's implicit rows
@@ -747,7 +739,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     let cy = region.center().y - 8.0;
     let enabled = now.is_some_and(|now| now.can_control) || app.is_connected();
     let playing = now.is_some_and(|now| now.playing);
-    let loading = now.is_some_and(|now| now.loading) || app.any_play_pending();
+    let loading = now.is_some_and(|now| now.loading);
     let shuffle = now.map_or_else(|| app.playing_context_shuffle(), |now| now.shuffle);
     let repeat = now.map(|now| now.repeat).unwrap_or_default();
     let dim = if enabled {
@@ -819,7 +811,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     }
 
     let disc = slot(widths[2]);
-    if loading {
+    if loading || app.any_play_pending() {
         let mut cell = centered(ui, disc);
         theme::circle_spinner(
             &mut cell,
@@ -942,15 +934,13 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
     } else {
         0.0
     };
-    let seek_id = egui::Id::unique("seek-slider");
-    let slider_rect = slider_rect.round_ui();
     match thin_slider_at(
         ui,
         &palette,
-        seek_id,
+        egui::Id::unique("seek-slider"),
         &gettext(app.locale, "Playback position (%)"),
         fraction,
-        slider_rect,
+        slider_rect.round_ui(),
         None,
     ) {
         SliderEvent::Dragging(value) => app.seek_preview = Some(value),
@@ -961,25 +951,7 @@ fn transport(app: &mut App, ui: &mut egui::Ui, now: Option<&NowPlaying>, region:
                     .push(Action::Seek((value * duration as f32) as u32));
             }
         }
-        SliderEvent::None => {
-            if let Some(pulse) = seek_pulse(playing, loading, position, duration)
-                && !crate::motion::reduced(ui.ctx())
-                && ui.is_rect_visible(slider_rect)
-                && !ui.rect_contains_pointer(slider_rect)
-                && !ui.memory(|memory| memory.has_focus(seek_id))
-            {
-                let tip = pos2(
-                    slider_rect.left() + slider_rect.width() * fraction,
-                    slider_rect.center().y,
-                );
-                ui.painter().circle_filled(
-                    tip,
-                    4.5 + 2.0 * pulse,
-                    palette.accent.gamma_multiply(0.12 + 0.16 * pulse),
-                );
-                ui.painter().circle_filled(tip, 3.0, palette.accent);
-            }
-        }
+        SliderEvent::None => {}
     }
     ui.painter().text(
         pos2(slider_left + slider_width + 8.0, row_cy),
@@ -1275,18 +1247,6 @@ fn stream_detail(
 mod player_bar_tint_tests {
     use super::*;
     use crate::theme::Palette;
-
-    #[test]
-    fn seek_pulse_follows_playback_only() {
-        assert_eq!(seek_pulse(false, false, 1500, 6000), None);
-        assert_eq!(seek_pulse(true, true, 1500, 6000), None);
-        assert_eq!(seek_pulse(true, false, 0, 0), None);
-        assert_eq!(seek_pulse(true, false, 6000, 6000), None);
-        let pulse = |ms| seek_pulse(true, false, ms, 6000).unwrap();
-        assert!(pulse(0) < pulse(750) && pulse(750) < pulse(1500));
-        assert!(pulse(1500) > pulse(2250) && pulse(2250) > pulse(3000));
-        assert!((pulse(3000) - pulse(0)).abs() < f32::EPSILON);
-    }
 
     /// Run one frame at `time` and report the bar's actual fill.
     fn frame(ctx: &egui::Context, time: f64, panel: Color32, tint: Option<Color32>) -> Color32 {
